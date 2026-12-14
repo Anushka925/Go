@@ -2,7 +2,7 @@ package main
 
 import (
 	"fmt"
-	"sync"
+	"net/http"
 )
 
 func main() {
@@ -15,27 +15,11 @@ func main() {
 	ledger := &Ledger{}
 	payments := NewPaymentService(accounts, ledger)
 
-	payments.Send("BANK", "raj", 10000)
+	payments.Send("BANK", "raj", 10000) // give Raj ₹100 to start
 
-	if err := payments.Send("raj", "anu", 2000); err != nil {
-		fmt.Println("Error:", err)
-	}
+	h := &Handler{Payments: payments}
+	http.HandleFunc("GET /balance", h.GetBalance)
 
-	if err := payments.Send("raj", "anuu", 1000); err != nil {
-		fmt.Println("Error:", err)
-	}
-	var wg sync.WaitGroup
-	for i := 0; i < 1000; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			payments.Send("raj", "anu", 10)
-		}()
-	}
-	wg.Wait()
-
-	fmt.Println("Raj:", FormatRupees(ledger.Balance("raj")))
-	fmt.Println("Anu:", FormatRupees(ledger.Balance("anu")))
-	fmt.Println("Number of lines:", len(ledger.Entries))
-	fmt.Println("Total of all lines:", ledger.Total())
+	fmt.Println("Server running on http://localhost:8080")
+	http.ListenAndServe(":8080", nil)
 }

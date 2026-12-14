@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"sync"
 )
 
 type Entry struct{
@@ -11,6 +12,7 @@ type Entry struct{
 }
 
 type Ledger struct{
+	mu sync.Mutex
 	Entries []Entry
 	Accounts map[string]string
 }
@@ -27,6 +29,8 @@ func (l *Ledger) Balance(accountID string) int64 {
 }
 
 func (l *Ledger) Transfer(from string, to string, amount int64) error{
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	if amount <= 0 {
 		return errors.New("Amount cannot be less then or equal to Zero")
 	}

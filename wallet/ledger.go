@@ -12,6 +12,7 @@ type Entry struct{
 
 type Ledger struct{
 	Entries []Entry
+	Accounts map[string]string
 }
 func (l *Ledger) Balance(accountID string) int64 {
 	var total int64 = 0

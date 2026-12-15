@@ -2,12 +2,17 @@ package main
 
 import "errors"
 
+
+type LedgerStore interface {
+	Balance(accountID string) int64
+	Transfer(from string, to string, amount int64) error
+}
 type PaymentService struct{
 	Accounts *AccountStore
-	Ledger *Ledger
+	Ledger LedgerStore
 }
 
-func NewPaymentService(accounts *AccountStore,ledger *Ledger) *PaymentService{
+func NewPaymentService(accounts *AccountStore, ledger LedgerStore) *PaymentService {
 	return &PaymentService{Accounts: accounts, Ledger: ledger}
 }
 

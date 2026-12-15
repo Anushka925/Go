@@ -2,56 +2,66 @@ package main
 
 import (
 	"errors"
-	"sync"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
-type Entry struct{
-	AccountID string
-	Amount int64
-	Note string
+type Ledger struct {
+	db *gorm.DB
 }
 
-type Ledger struct{
-	mu sync.Mutex
-	Entries []Entry
-	Accounts map[string]string
+func NewLedger(db *gorm.DB) *Ledger {
+	return &Ledger{db: db}
 }
+
+func sumBalance(db *gorm.DB, accountID string) (int64, error) {
+	var balance int64
+	err := db.Model(&LedgerEntry{}).
+		Select("COALESCE(SUM(amount), 0)").
+		Where("account_id = ?", accountID).
+		Scan(&balance).Error
+	return balance, err
+}
+
 func (l *Ledger) Balance(accountID string) int64 {
-	var total int64 = 0
-
-	for _, e := range l.Entries {
-		if e.AccountID == accountID {
-			total = total + e.Amount
-		}
+	balance, err := sumBalance(l.db, accountID)
+	if err != nil {
+		return 0
 	}
-
-	return total
+	return balance
 }
 
-func (l *Ledger) Transfer(from string, to string, amount int64) error{
-	l.mu.Lock()
-	defer l.mu.Unlock()
+func (l *Ledger) Transfer(from string, to string, amount int64) error {
 	if amount <= 0 {
-		return errors.New("Amount cannot be less then or equal to Zero")
+		return errors.New("Amount cannot be less than or equal to zero")
 	}
 
-	if from != "BANK" && amount > l.Balance(from) {
-		return errors.New("Insufficient Balance")
-	}
+	return l.db.Transaction(func(tx *gorm.DB) error {
+		var sender Account
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ?", from).
+			Take(&sender).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return errors.New("Sender Account does not exist")
+		}
+		if err != nil {
+			return err
+		}
 
-	l.Entries = append(l.Entries, Entry{AccountID: from, Amount: -amount, Note: "transfer"})
-	l.Entries = append(l.Entries, Entry{AccountID: to, Amount: amount, Note: "transfer"})
+		balance, err := sumBalance(tx, from)
+		if err != nil {
+			return err
+		}
+		if from != "BANK" && amount > balance {
+			return errors.New("Insufficient Balance")
+		}
 
-	return nil
-
-}
-
-func (l*Ledger) Total() int64 {
-	var total int64 = 0
-
-	for _ , e := range l.Entries{
-		total = total + e.Amount
-	}
-	return total
-
+		note := "transfer"
+		entries := []LedgerEntry{
+			{AccountID: from, Amount: -amount, Note: &note},
+			{AccountID: to, Amount: amount, Note: &note},   
+		}
+		return tx.Create(&entries).Error
+	})
 }
